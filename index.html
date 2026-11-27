@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DR.BOT · an offline-first triage robot for disaster response</title>
+<meta name="description" content="DR.BOT searches for survivors, triages them by voice or gesture in English or Chinese, and reports to a live map dashboard, even with no network. A Brains & Bots hackathon project (QUT AI & ML Society × QUT Robotics Club).">
+<meta property="og:title" content="DR.BOT · machines do the finding, humans do the rescuing">
+<meta property="og:description" content="An offline-first triage companion for disaster response: YOLO + MediaPipe + offline speech, with a live responder dashboard.">
+<meta property="og:image" content="img/dashboard.png">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ff6b1a'/><path d='M16 7v18M7 16h18' stroke='white' stroke-width='5' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0f15; --bg-2:#111722; --panel:#161e2b; --panel-2:#1d2737;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --text:#e7ecf3; --muted:#8d99ab; --dim:#5d6878;
+  --orange:#ff6b1a; --orange-2:#ff8a47; --amber:#f5b301; --red:#ef4444; --grey:#9ca3af; --green:#22c55e; --blue:#3b82f6;
+  --display:"Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body:"IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r:16px; --max:1180px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);line-height:1.6;-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+a{color:inherit}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--display);letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:clamp(2rem,4.4vw,3.3rem);font-weight:700}
+h3{font-size:1.18rem;font-weight:600}
+p{margin:0}
+section{padding:110px 0;position:relative}
+.label{font-family:var(--mono);font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:var(--orange);display:inline-flex;align-items:center;gap:10px}
+.label::before{content:"";width:18px;height:1px;background:var(--orange)}
+.lede{color:var(--muted);font-size:1.12rem;max-width:62ch}
+.sec-head{display:grid;gap:18px;margin-bottom:56px;max-width:780px}
+.grid-bg{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px}
+.alt{background:var(--bg-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:40;background:rgba(11,15,21,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav .wrap{height:62px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.15rem;text-decoration:none}
+.cross{width:26px;height:26px;border-radius:7px;background:var(--orange);display:grid;place-items:center}
+nav ul{display:flex;gap:26px;margin:0;padding:0;list-style:none;font-size:.9rem}
+nav ul a{text-decoration:none;color:var(--muted)}
+nav ul a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:10px;font-weight:600;font-size:.94rem;text-decoration:none;transition:transform .2s,background .2s,border-color .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn svg{width:18px;height:18px}
+.btn-o{background:var(--orange);color:#111}
+.btn-o:hover{background:var(--orange-2)}
+.btn-g{border:1px solid var(--line-2);color:var(--text)}
+.btn-g:hover{border-color:var(--orange)}
+.btn-sm{padding:8px 14px;font-size:.84rem}
+
+/* hero */
+.hero{padding:80px 0 100px;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 60% at 75% 40%,rgba(255,107,26,.16),transparent 70%),linear-gradient(180deg,transparent 60%,var(--bg));pointer-events:none}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:.76rem;color:var(--muted);border:1px solid var(--line-2);border-radius:999px;padding:7px 14px;background:rgba(255,255,255,.02)}
+.live{width:8px;height:8px;border-radius:50%;background:var(--orange);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,107,26,.6)}100%{box-shadow:0 0 0 10px rgba(255,107,26,0)}}
+.hero h1{font-size:clamp(2.9rem,6.6vw,5.4rem);font-weight:700;margin:24px 0 22px;letter-spacing:-.035em}
+.hero h1 span{color:var(--orange)}
+.hero .lede{font-size:1.2rem;margin-bottom:32px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.meta{display:grid;grid-template-columns:repeat(4,auto);gap:30px;margin-top:44px;padding-top:26px;border-top:1px solid var(--line);justify-content:start}
+.meta div{font-size:.82rem;color:var(--muted)}
+.meta b{display:block;font-family:var(--display);font-size:1.55rem;color:var(--text);font-weight:700}
+
+/* hud */
+.hud{position:relative;aspect-ratio:4/3.3;border-radius:20px;border:1px solid var(--line-2);background:
+  radial-gradient(120% 80% at 50% 100%,rgba(255,107,26,.10),transparent 60%),
+  linear-gradient(180deg,#121a26,#0c121b);overflow:hidden;box-shadow:0 40px 80px -30px rgba(0,0,0,.8)}
+.hud .grid-bg{position:absolute;inset:0;opacity:.6;background-size:32px 32px}
+.hud-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:14px 16px;font-family:var(--mono);font-size:.72rem;color:var(--muted);z-index:3}
+.hud-top .rec{color:var(--red);display:flex;align-items:center;gap:6px}
+.hud-top .rec::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.figure{position:absolute;left:50%;bottom:16%;width:30%;transform:translateX(-50%);opacity:.85}
+.box{position:absolute;left:31%;top:22%;width:38%;height:62%;border:2px solid var(--orange);border-radius:4px;box-shadow:0 0 0 1px rgba(255,107,26,.25),0 0 30px rgba(255,107,26,.25) inset}
+.box::before,.box::after{content:"";position:absolute;width:14px;height:14px;border-color:#fff;border-style:solid}
+.box::before{left:-6px;top:-6px;border-width:3px 0 0 3px}
+.box::after{right:-6px;bottom:-6px;border-width:0 3px 3px 0}
+.box-tag{position:absolute;left:-2px;top:-28px;background:var(--orange);color:#111;font-family:var(--mono);font-size:.72rem;font-weight:600;padding:3px 8px;border-radius:3px 3px 0 0;white-space:nowrap}
+.scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--orange),transparent);box-shadow:0 0 18px var(--orange);animation:scan 3.6s ease-in-out infinite;z-index:2}
+@keyframes scan{0%{top:12%}50%{top:88%}100%{top:12%}}
+.bubble{position:absolute;z-index:3;background:rgba(17,23,34,.92);border:1px solid var(--line-2);border-radius:12px;padding:10px 13px;font-size:.82rem;line-height:1.4;backdrop-filter:blur(6px)}
+.bubble small{display:block;font-family:var(--mono);font-size:.66rem;color:var(--orange);margin-bottom:3px;letter-spacing:.06em}
+.b1{left:5%;top:16%;max-width:52%;animation:float 6s ease-in-out infinite}
+.b2{right:4%;bottom:9%;max-width:50%;animation:float 7s ease-in-out infinite reverse}
+.b2 .st{display:inline-flex;align-items:center;gap:6px;color:var(--orange-2);font-weight:600}
+.b2 .st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--orange)}
+@keyframes float{50%{transform:translateY(-8px)}}
+.hud-bottom{position:absolute;left:16px;bottom:14px;font-family:var(--mono);font-size:.68rem;color:var(--dim);z-index:3}
+
+/* problem */
+.probs{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.prob{border:1px solid var(--line);border-radius:var(--r);padding:28px;background:var(--panel)}
+.prob .n{font-family:var(--mono);color:var(--orange);font-size:.8rem;margin-bottom:28px;display:block}
+.prob h3{margin-bottom:10px;font-size:1.3rem}
+.prob p{color:var(--muted);font-size:.97rem}
+.quote{margin-top:22px;border-left:3px solid var(--orange);padding:6px 0 6px 22px;font-family:var(--display);font-size:clamp(1.2rem,2.2vw,1.6rem);font-weight:500;max-width:880px}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.stage{padding:26px 22px 28px;border-right:1px solid var(--line);position:relative}
+.stage:last-child{border-right:0}
+.stage .k{font-family:var(--mono);font-size:.72rem;color:var(--dim)}
+.stage .ic{width:46px;height:46px;border-radius:12px;background:rgba(255,107,26,.12);border:1px solid rgba(255,107,26,.35);display:grid;place-items:center;margin:16px 0 18px}
+.stage .ic svg{width:22px;height:22px;stroke:var(--orange);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stage h3{margin-bottom:8px}
+.stage p{font-size:.9rem;color:var(--muted)}
+.stage code{font-family:var(--mono);font-size:.72rem;color:var(--orange-2);display:block;margin-top:14px}
+.stage:not(:last-child)::after{content:"";position:absolute;right:-7px;top:47px;width:12px;height:12px;background:var(--panel);border-top:1px solid var(--line);border-right:1px solid var(--line);transform:rotate(45deg);z-index:1}
+
+/* triage tree */
+.tri{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:48px;align-items:start}
+.tree{display:grid;gap:0;font-size:.92rem}
+.tn{border:1px solid var(--line-2);background:var(--panel);border-radius:12px;padding:12px 16px}
+.tn b{display:block;font-family:var(--display);font-size:1rem}
+.tn span{color:var(--muted);font-size:.85rem}
+.tn .q{font-family:var(--mono);font-size:.78rem;color:var(--orange-2)}
+.tn.start{border-color:var(--orange);background:rgba(255,107,26,.08)}
+.v{width:1px;height:22px;background:var(--line-2);margin:0 auto}
+.branch{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;position:relative;padding-top:22px}
+.branch::before{content:"";position:absolute;top:0;left:16.6%;right:16.6%;height:1px;background:var(--line-2)}
+.branch>div{position:relative;display:grid;gap:10px;align-content:start}
+.branch>div::before{content:"";position:absolute;top:-22px;left:50%;width:1px;height:22px;background:var(--line-2)}
+.when{font-family:var(--mono);font-size:.7rem;color:var(--dim);text-align:center;letter-spacing:.04em}
+.tn.voice{border-color:rgba(59,130,246,.5)}
+.tn.gest{border-color:rgba(245,179,1,.5)}
+.tn.none{border-color:rgba(156,163,175,.5)}
+.gest-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.gest-pair div{border-radius:8px;background:var(--panel-2);padding:8px;text-align:center;font-size:.76rem;color:var(--muted)}
+.gest-pair svg{width:44px;height:44px;margin:0 auto 4px;stroke:var(--amber);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.qs{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
+.qs-h{padding:14px 18px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.74rem;color:var(--muted);display:flex;justify-content:space-between}
+.qs ol{list-style:none;margin:0;padding:8px 0;counter-reset:q}
+.qs li{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:9px 18px;font-size:.95rem}
+.qs li::before{counter-increment:q;content:counter(q,decimal-leading-zero);font-family:var(--mono);font-size:.74rem;color:var(--dim);padding-top:3px}
+.qs li small{display:block;color:var(--dim);font-size:.82rem}
+.statuses{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.sts{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel);display:flex;gap:10px;align-items:flex-start;font-size:.85rem;color:var(--muted)}
+.sts b{display:block;color:var(--text);font-size:.92rem}
+.sts i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px}
+
+/* dashboard */
+.dash-shot{border-radius:14px;border:1px solid var(--line-2);overflow:hidden;box-shadow:0 50px 100px -40px rgba(0,0,0,.9),0 0 0 6px rgba(255,255,255,.02)}
+.dash-bar{background:#1c2431;padding:10px 14px;display:flex;gap:7px;align-items:center;border-bottom:1px solid var(--line)}
+.dash-bar i{width:10px;height:10px;border-radius:50%;background:#3a4556}
+.dash-bar span{margin-left:12px;font-family:var(--mono);font-size:.72rem;color:var(--dim)}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:40px}
+.feat{padding:24px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.feat h3{margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.feat h3 svg{width:20px;height:20px;stroke:var(--orange);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.feat p{color:var(--muted);font-size:.93rem}
+
+/* offline */
+.off{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:56px;align-items:center}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
+.states span{font-family:var(--mono);font-size:.76rem;padding:7px 11px;border-radius:7px;border:1px solid var(--line-2);color:var(--muted);background:var(--panel)}
+.states span.on{border-color:var(--orange);color:var(--orange-2);background:rgba(255,107,26,.08)}
+.sync{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:26px;font-family:var(--mono);font-size:.84rem}
+.row{display:grid;grid-template-columns:96px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.row .t{color:var(--dim)}
+.tagx{font-size:.7rem;padding:3px 8px;border-radius:5px}
+.q-off{background:rgba(156,163,175,.15);color:var(--grey)}
+.q-on{background:rgba(34,197,94,.15);color:var(--green)}
+.q-hb{background:rgba(59,130,246,.15);color:#7fb0ff}
+
+/* stack */
+.stack{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tech{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--panel)}
+.tech b{font-family:var(--display);font-size:1.08rem;display:block;margin-bottom:4px}
+.tech span{color:var(--muted);font-size:.88rem}
+.tech em{font-style:normal;font-family:var(--mono);font-size:.68rem;color:var(--orange);letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:12px}
+
+/* future */
+.future{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.fut{border-top:2px solid var(--orange);padding:20px 4px 0}
+.fut h3{font-size:1.05rem;margin-bottom:6px}
+.fut p{color:var(--muted);font-size:.9rem}
+
+/* run */
+.run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center}
+pre{margin:0;background:#07090d;border:1px solid var(--line);border-radius:var(--r);padding:26px 28px;font-family:var(--mono);font-size:.86rem;line-height:1.85;overflow-x:auto;color:#d3dae4}
+pre .c{color:var(--dim)}
+pre .p{color:var(--orange)}
+
+footer{border-top:1px solid var(--line);padding:46px 0;color:var(--muted);font-size:.86rem}
+footer .wrap{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:start}
+footer p{max-width:72ch}
+footer b{color:var(--text)}
+
+.rv{opacity:0;transform:translateY(22px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}.scan,.b1,.b2,.live,.hud-top .rec::before{animation:none}html{scroll-behavior:auto}}
+
+@media (max-width:980px){
+  nav ul{display:none}
+  .hero .wrap,.tri,.off,.run{grid-template-columns:1fr}
+  .pipe{grid-template-columns:1fr 1fr}
+  .stage{border-bottom:1px solid var(--line)}
+  .stage::after{display:none}
+  .probs,.feats{grid-template-columns:1fr 1fr}
+  .stack,.future{grid-template-columns:1fr 1fr}
+  .meta{grid-template-columns:repeat(2,auto)}
+}
+@media (max-width:620px){
+  section{padding:80px 0}
+  .pipe,.probs,.feats,.stack,.future,.statuses{grid-template-columns:1fr}
+  .branch{grid-template-columns:1fr}
+  .branch::before,.branch>div::before{display:none}
+  .bubble{font-size:.72rem}
+  footer .wrap{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="cross"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 4v16M4 12h16" stroke="#111" stroke-width="4" stroke-linecap="round"/></svg></span>DR.BOT</a>
+    <ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#triage">Triage</a></li>
+      <li><a href="#dashboard">Dashboard</a></li>
+      <li><a href="#offline">Offline-first</a></li>
+      <li><a href="#stack">Stack</a></li>
+    </ul>
+    <a class="btn btn-o btn-sm" href="https://github.com/Danica-YI/DR.BOT">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 23.5 12C23.5 5.7 18.3.5 12 .5z"/></svg>
+      GitHub
+    </a>
+  </div>
+</nav>
+
+<header class="hero grid-bg" id="top">
+  <div class="wrap">
+    <div>
+      <span class="pill"><span class="live"></span>Brains &amp; Bots Hackathon · QUT AI &amp; ML Society × QUT Robotics Club</span>
+      <h1>Machines do the finding. <span>Humans do the rescuing.</span></h1>
+      <p class="lede">DR.BOT is an autonomous triage companion for disaster zones. It searches for survivors, asks how they are by voice or gesture, and reports who needs help, and where, to a live responder dashboard, even when there's no network.</p>
+      <div class="cta">
+        <a class="btn btn-o" href="https://github.com/Danica-YI/DR.BOT">View the code
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-g" href="#triage">See the triage flow</a>
+      </div>
+      <div class="meta">
+        <div><b>100%</b>on-device AI</div>
+        <div><b>EN · 中文</b>voice triage</div>
+        <div><b>2</b>ways to answer</div>
+        <div><b>53</b>automated tests</div>
+      </div>
+    </div>
+
+    <div class="hud" role="img" aria-label="Illustration of DR.BOT's camera view: a person is detected inside an orange bounding box while the robot asks, in English and Chinese, whether they can hear it, then reports a medical status">
+      <div class="grid-bg"></div>
+      <div class="hud-top"><span>DR-01 · CAM 0 · YOLOv8n</span><span class="rec">LIVE</span></div>
+      <svg class="figure" viewBox="0 0 100 200" fill="none" stroke="#c9d3e0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="28" r="17"/><path d="M50 46v62M50 62L22 92M50 62l28 30M50 108l-22 66M50 108l22 66"/></svg>
+      <div class="box"><span class="box-tag">person 0.91 · pose ✓</span></div>
+      <div class="scan"></div>
+      <div class="bubble b1"><small>DR.BOT · SPEAKING</small>"Can you hear me? 你能听见我吗？"</div>
+      <div class="bubble b2"><small>REPORT · QUEUED OFFLINE</small><span class="st">Needs medical</span><br>-27.4698, 153.0251 · 14:32</div>
+      <div class="hud-bottom">STATE: INTERACTING · LINK: OFFLINE · QUEUE 3</div>
+    </div>
+  </div>
+</header>
+
+<section id="problem">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">The problem</span>
+      <h2>In a flood, finding people is the bottleneck.</h2>
+      <p class="lede">We started from the 2022 Brisbane floods. Every minute responders spend searching is a minute not spent rescuing.</p>
+    </div>
+    <div class="probs">
+      <div class="prob rv"><span class="n">01</span><h3>Low visibility, extreme hazards</h3><p>Water, debris and damaged buildings make it slow and dangerous for people to search street by street.</p></div>
+      <div class="prob rv"><span class="n">02</span><h3>Information overload, blind searches</h3><p>Calls and sightings arrive scattered. Teams don't know who is where, or who needs help first.</p></div>
+      <div class="prob rv"><span class="n">03</span><h3>Wasted operational capacity</h3><p>Trained rescuers spend their time looking instead of treating, and the network is often down when it's needed most.</p></div>
+    </div>
+    <p class="quote rv">"What if machines did the finding, so humans could focus on the rescue?"</p>
+  </div>
+</section>
+
+<section class="alt" id="how">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">How it works</span>
+      <h2>From first sighting to a pin on the map.</h2>
+      <p class="lede">DR.BOT gives rescuers eyes on the ground before they arrive. It doesn't diagnose and it doesn't replace them: it finds people, asks, and reports.</p>
+    </div>
+    <div class="pipe rv">
+      <div class="stage"><span class="k">01 · SEARCHING</span><div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div><h3>Search</h3><p>The camera scans the area and YOLO detects people in each frame.</p><code>ultralytics · OpenCV</code></div>
+      <div class="stage"><span class="k">02 · PERSON_DETECTED</span><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 19c1-3 3-4 5-4s4 1 5 4"/></svg></div><h3>Stop &amp; lock on</h3><p>It stops and fingerprints the person, so the same survivor isn't reported twice.</p><code>state_machine.py</code></div>
+      <div class="stage"><span class="k">03 · INTERACTING</span><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><h3>Ask</h3><p>Bilingual prompt, then triage questions answered by voice or, if they can't speak, by gesture.</p><code>Vosk · Whisper · MediaPipe</code></div>
+      <div class="stage"><span class="k">04 · REPORTING</span><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></div><h3>Report</h3><p>Status, location and a photo go to the backend, or into the offline queue if there's no link.</p><code>offline_queue.py</code></div>
+      <div class="stage"><span class="k">05 · DASHBOARD</span><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></div><h3>Respond</h3><p>Responders see every survivor on a live map, sorted by need, and mark each one resolved.</p><code>Flask · Leaflet</code></div>
+    </div>
+  </div>
+</section>
+
+<section id="triage">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">Dual-channel triage</span>
+      <h2>Voice first. Gesture if they can't speak. No one is missed.</h2>
+      <p class="lede">Every response window is five seconds. The first answer also detects the language, English or Chinese, and locks it for the rest of the conversation.</p>
+    </div>
+    <div class="tri">
+      <div class="tree rv">
+        <div class="tn start"><b>Person detected</b><span class="q">"Can you hear me? 你能听见我吗？"</span></div>
+        <div class="v"></div>
+        <div class="tn"><b>Listen for 5 s</b><span>Offline speech recognition. No answer → a second bilingual prompt, then voice and gesture are watched at the same time.</span></div>
+        <div class="branch">
+          <div>
+            <span class="when">SPEECH HEARD</span>
+            <div class="tn voice"><b>Voice mode</b><span>"Please answer YES or NO." Each triage question is asked out loud.</span></div>
+          </div>
+          <div>
+            <span class="when">GESTURE SEEN</span>
+            <div class="tn gest"><b>Gesture mode</b><span>Questions answered with the body, read from pose landmarks.</span>
+              <div class="gest-pair">
+                <div><svg viewBox="0 0 48 48"><circle cx="24" cy="26" r="4"/><path d="M24 30v12M14 18c0-8 20-8 20 0"/><path d="M14 18c-2 4 4 8 6 9M34 18c2 4-4 8-6 9"/></svg>YES · arms in a circle</div>
+                <div><svg viewBox="0 0 48 48"><circle cx="24" cy="10" r="4"/><path d="M24 14v20M14 20l20 10M34 20L14 30M24 34l-6 10M24 34l6 10"/></svg>NO · arms crossed</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <span class="when">NEITHER</span>
+            <div class="tn none"><b>NO_RESPONSE</b><span>Flagged for a responder to check in person. DR.BOT never infers a diagnosis.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rv">
+        <div class="qs">
+          <div class="qs-h"><span>TRIAGE QUESTIONS</span><span>EN / 中文</span></div>
+          <ol>
+            <li><div>Can you speak?</div></li>
+            <li><div>Are you injured? Where?</div></li>
+            <li><div>Are you trapped?</div></li>
+            <li><div>Can you move or walk?</div></li>
+            <li><div>Are you bleeding heavily?</div></li>
+            <li><div>Are you having difficulty breathing?</div></li>
+            <li><div>Do you need supplies?<small>你需要物资吗？</small></div></li>
+          </ol>
+        </div>
+        <div class="statuses">
+          <div class="sts"><i style="background:var(--red)"></i><div><b>Both</b>Medical help and supplies</div></div>
+          <div class="sts"><i style="background:var(--orange)"></i><div><b>Medical</b>Injured, bleeding or can't breathe</div></div>
+          <div class="sts"><i style="background:var(--amber)"></i><div><b>Resources</b>Needs supplies</div></div>
+          <div class="sts"><i style="background:var(--grey)"></i><div><b>No response</b>Check in person</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="dashboard">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">Responder dashboard</span>
+      <h2>Every survivor, on one live map.</h2>
+      <p class="lede">The command view the team built in Flask and Leaflet: counts by status, filters, a pin per person with their photo, and a fleet panel for the robots themselves.</p>
+    </div>
+    <div class="dash-shot rv">
+      <div class="dash-bar"><i></i><i></i><i></i><span>localhost:5000 · DR.BOT Live Dashboard</span></div>
+      <img src="img/dashboard.png" alt="DR.BOT Live Dashboard: counters for no response, both need, medical and resources, status filters, and a map of central Brisbane with report pins" width="1913" height="753" loading="lazy">
+    </div>
+    <div class="feats">
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Live map</h3><p>A pin per person, coloured by status, with the detection photo and time in each popup.</p></div>
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters by need</h3><p>Unresolved, resolved or all, crossed with no response, both, medical or resources.</p></div>
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/></svg>Resolve and undo</h3><p>Once a team reaches someone they mark it resolved; a mistake can be undone.</p></div>
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 11h6"/></svg>Robot heartbeat</h3><p>Each unit regularly reports battery, location and whether it's working.</p></div>
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Offline detection</h3><p>A robot silent for 10 minutes (two missed heartbeats) is marked offline, so responders know its zone is uncovered.</p></div>
+      <div class="feat rv"><h3><svg viewBox="0 0 24 24"><path d="M4 4h16v12H5l-1 4z"/></svg>Batch sync API</h3><p><code style="font-family:var(--mono);font-size:.82rem">/api/reports/batch</code> takes a reconnecting robot's whole queue at once.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="offline">
+  <div class="wrap off">
+    <div class="rv">
+      <span class="label">Offline-first</span>
+      <h2 style="margin:18px 0 20px">Zero network. Zero data loss.</h2>
+      <p class="lede">Disaster zones lose signal. Every model runs on the device, and every report is written to a local queue first. When a link comes back, the queue syncs in one batch.</p>
+      <div class="states">
+        <span class="on">SEARCHING</span><span>PERSON_DETECTED</span><span>STOPPED</span><span class="on">INTERACTING</span><span>REPORTING</span><span class="on">OFFLINE</span><span>RETURNING</span><span>ERROR</span>
+      </div>
+      <p style="color:var(--dim);font-size:.86rem;margin-top:14px">The robot's state machine (<code style="font-family:var(--mono)">robot/controller/state_machine.py</code>), with a perceptual fingerprint for each person so nobody is reported twice.</p>
+    </div>
+    <div class="sync rv" aria-label="Example sync log">
+      <div class="row"><span class="t">14:31:02</span><span>report V003 · medical</span><span class="tagx q-off">queued</span></div>
+      <div class="row"><span class="t">14:32:18</span><span>report V003 · no_response</span><span class="tagx q-off">queued</span></div>
+      <div class="row"><span class="t">14:33:40</span><span>report V003 · resource</span><span class="tagx q-off">queued</span></div>
+      <div class="row"><span class="t">14:36:05</span><span>link restored · POST /api/reports/batch</span><span class="tagx q-on">3 synced</span></div>
+      <div class="row"><span class="t">14:36:06</span><span>POST /api/heartbeat · battery 74%</span><span class="tagx q-hb">online</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="stack">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">Built for the edge</span>
+      <h2>Every layer runs locally.</h2>
+    </div>
+    <div class="stack">
+      <div class="tech rv"><em>Detection</em><b>YOLOv8n</b><span>Person detection on each camera frame, via Ultralytics and OpenCV.</span></div>
+      <div class="tech rv"><em>Gestures</em><b>MediaPipe Pose</b><span>Pose landmarks classify the YES and NO gestures.</span></div>
+      <div class="tech rv"><em>Speech</em><b>Vosk + Whisper</b><span>Offline recognition; faster-whisper detects English or Chinese once.</span></div>
+      <div class="tech rv"><em>Voice out</em><b>pyttsx3</b><span>Offline text-to-speech for every prompt and question.</span></div>
+      <div class="tech rv"><em>Backend</em><b>Flask API</b><span>Reports, batch sync, triage, heartbeats and resolve endpoints.</span></div>
+      <div class="tech rv"><em>Dashboard</em><b>Leaflet + OSM</b><span>Live map, status counters, filters and the robot fleet panel.</span></div>
+      <div class="tech rv"><em>Storage</em><b>SQLite + JSONL</b><span>Local triage queue on the device; nothing is lost offline.</span></div>
+      <div class="tech rv"><em>Quality</em><b>pytest · 53 tests</b><span>State machine, triage flow, perception, voice and sync clients.</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="label">Future vision</span>
+      <h2>From one robot to a fleet that covers for itself.</h2>
+    </div>
+    <div class="future">
+      <div class="fut rv"><h3>Swarm coverage</h3><p>Units place themselves by status and area. If one goes offline, another takes over its zone.</p></div>
+      <div class="fut rv"><h3>Pi 5 + Starlink</h3><p>Raspberry Pi 5 hardware and a satellite link to report from anywhere.</p></div>
+      <div class="fut rv"><h3>RGB + thermal</h3><p>Find signs of life through smoke, rubble and darkness, with a 360° camera gimbal.</p></div>
+      <div class="fut rv"><h3>Mapping and terrain</h3><p>Point-cloud or radar mapping for obstacle avoidance, on an amphibious land-and-water base.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap run">
+    <div class="rv">
+      <span class="label">Try it</span>
+      <h2 style="margin:18px 0 20px">Run the dashboard and a robot on a laptop.</h2>
+      <p class="lede">Python 3.10+. The dashboard needs only Flask; the mock robot runs without a camera. With a webcam, <code style="font-family:var(--mono);font-size:.95rem">device.py</code> runs the full detection and triage stack.</p>
+      <div class="cta" style="margin-top:26px">
+        <a class="btn btn-o" href="https://github.com/Danica-YI/DR.BOT">Open the repository</a>
+        <a class="btn btn-g" href="https://github.com/Danica-YI/DR.BOT/graphs/contributors">The team</a>
+      </div>
+    </div>
+    <pre class="rv"><span class="c"># dashboard</span>
+<span class="p">$</span> pip install flask requests
+<span class="p">$</span> python app.py          <span class="c"># → http://localhost:5000</span>
+
+<span class="c"># mock robot: state machine + offline sync</span>
+<span class="p">$</span> python -m robot.main
+
+<span class="c"># real device: webcam, YOLO, pose, voice</span>
+<span class="p">$</span> pip install opencv-python ultralytics mediapipe vosk pyttsx3 sounddevice
+<span class="p">$</span> python device.py --vosk-model ./vosk-model-small-en-us-0.15</pre>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p><b>DR.BOT</b> · built at the Brains &amp; Bots Hackathon (QUT AI &amp; ML Society × QUT Robotics Club). A student prototype for demonstration, not a certified emergency or medical device. Map data © OpenStreetMap contributors.</p>
+    <a href="https://github.com/Danica-YI/DR.BOT">github.com/Danica-YI/DR.BOT</a>
+  </div>
+</footer>
+
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12,rootMargin:'0px 0px -40px 0px'});
+document.querySelectorAll('.rv').forEach((el,i)=>{el.style.transitionDelay=(i%4)*70+'ms';io.observe(el)});
+</script>
+</body>
+</html>
